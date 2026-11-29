@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useCartStore } from '@/store/cart';
 import { 
@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import SizeGuideModal from '@/components/SizeGuideModal';
-import { trackFbEvent } from '@/lib/fbPixel';
+import { trackViewContent, trackAddToCart, trackContact } from '@/lib/analytics';
 
 // تمت إضافة XXL هنا للمقاسات الاحتياطية
 const KIT_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
@@ -50,6 +50,7 @@ export default function ProductDetailPage({ params }: PageProps) {
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
 
   const { addItem } = useCartStore();
+  const viewTrackedFor = useRef<string | null>(null);
 
   useEffect(() => {
     async function fetchProductAndVariants() {
@@ -66,14 +67,17 @@ export default function ProductDetailPage({ params }: PageProps) {
         setProduct(productData);
         
         // إرسال حدث ViewContent إلى Meta Pixel
-        trackFbEvent('ViewContent', {
-          content_name: productData.title,
-          content_category: productData.category,
-          content_ids: [String(productData.id)],
-          content_type: 'product',
-          value: parseFloat(productData.price) || 0,
-          currency: 'USD'
-        });
+        // Ref guard: one ViewContent per product visit (Strict Mode runs effects twice in dev).
+        if (viewTrackedFor.current !== String(productData.id)) {
+          viewTrackedFor.current = String(productData.id);
+          trackViewContent({
+            productId: productData.id,
+            name: productData.title,
+            category: productData.category,
+            price: parseFloat(productData.price) || 0,
+            quantity: 1,
+          });
+        }
         
         const categoryLower = productData.category?.toLowerCase() || '';
         const isBoot = categoryLower.includes('boot') || productData.category === 'Boots';
@@ -188,6 +192,7 @@ export default function ProductDetailPage({ params }: PageProps) {
 
     addItem({
       id: cartItemId,
+      product_id: String(product.id),
       variant_id: selectedVariant?.id,
       title: cartItemTitle,
       price: finalPrice.toString(),
@@ -198,13 +203,13 @@ export default function ProductDetailPage({ params }: PageProps) {
     });
 
     // إرسال حدث AddToCart إلى Meta Pixel
-    trackFbEvent('AddToCart', {
-      content_name: product.title,
-      content_category: product.category,
-      content_ids: [String(product.id)],
-      content_type: 'product',
-      value: finalPrice,
-      currency: 'USD'
+    trackAddToCart({
+      productId: product.id,
+      name: product.title,
+      category: product.category,
+      variant: selectedSize,
+      price: finalPrice,
+      quantity: 1,
     });
 
     setAddedToCart(true);
@@ -457,13 +462,14 @@ export default function ProductDetailPage({ params }: PageProps) {
                 rel={isProductOutOfStock ? undefined : "noopener noreferrer"}
                 onClick={() => {
                   if (!isProductOutOfStock) {
-                    trackFbEvent('Contact', {
-                      content_name: product.title,
-                      content_category: product.category,
-                      content_ids: [String(product.id)],
-                      value: finalPrice,
-                      currency: 'USD'
-                    });
+                    trackContact({
+                      productId: product.id,
+                      name: product.title,
+                      category: product.category,
+                      variant: selectedSize,
+                      price: finalPrice,
+                      quantity: 1,
+                    }, 'whatsapp');
                   }
                 }}
                 className={`w-full font-extrabold py-4 rounded-xl transition shadow-lg text-sm flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20b858] text-white shadow-[0_0_20px_rgba(37,211,102,0.3)] disabled:opacity-50 disabled:cursor-not-allowed ${

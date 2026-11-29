@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Suspense } from "react"; // 🚀 تمت إضافة هذا السطر
+import Script from "next/script";
 
 // استدعاء المكونات الأساسية التي تظهر في جميع الصفحات
 import Navbar from "@/components/Navbar";
 import PromoPopup from "@/components/PromoPopup";
-import { FacebookPixel } from "@/lib/fbPixel";
+import { MetaPageViewTracker } from "@/components/Analytics";
+import { FB_PIXEL_ID, GA_MEASUREMENT_ID } from "@/lib/analytics";
 
 // إعداد الخط الأساسي للموقع
 const inter = Inter({ subsets: ["latin"] });
@@ -25,7 +27,8 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        {/* Meta Pixel Code */}
+        {/* Meta Pixel base code: init only. PageView is sent by <MetaPageViewTracker />
+            with a shared event_id so the Pixel and CAPI copies are deduplicated. */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -37,8 +40,7 @@ export default function RootLayout({
               t.src=v;s=b.getElementsByTagName(e)[0];
               s.parentNode.insertBefore(t,s)}(window, document,'script',
               'https://connect.facebook.net/en_US/fbevents.js');
-              fbq('init', '1722417688864625');
-              fbq('track', 'PageView');
+              fbq('init', '${FB_PIXEL_ID}');
             `,
           }}
         />
@@ -47,17 +49,38 @@ export default function RootLayout({
             height="1"
             width="1"
             style={{ display: "none" }}
-            src="https://www.facebook.com/tr?id=1722417688864625&ev=PageView&noscript=1"
+            src={`https://www.facebook.com/tr?id=${FB_PIXEL_ID}&ev=PageView&noscript=1`}
             alt=""
           />
         </noscript>
+
+        {/* Google Analytics 4: inline stub so gtag() calls queue before gtag.js loads.
+            send_page_view stays on; SPA page views come from GA4 Enhanced Measurement. */}
+        {GA_MEASUREMENT_ID && (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){dataLayer.push(arguments);}
+                gtag('js', new Date());
+                gtag('config', '${GA_MEASUREMENT_ID}');
+              `,
+            }}
+          />
+        )}
       </head>
       <body className={`${inter.className} bg-[#0a0a0a] text-white antialiased flex flex-col min-h-screen`}>
         
         {/* متابعة تغيير الصفحات (SPA Navigation) للبيكسل */}
         <Suspense fallback={null}>
-          <FacebookPixel />
+          <MetaPageViewTracker />
         </Suspense>
+        {GA_MEASUREMENT_ID && (
+          <Script
+            src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+            strategy="afterInteractive"
+          />
+        )}
         
         {/* شريط التنقل العلوي */}
         <Navbar />

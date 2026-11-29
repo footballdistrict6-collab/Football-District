@@ -425,6 +425,7 @@ export default function AdminDashboard() {
       case 'b1g1_free': return <span className="text-pink-400 bg-pink-900/30 px-2 py-1 rounded text-xs border border-pink-500/30">Buy 1 Get 1 FREE</span>;
       case 'bogo_50': return <span className="text-amber-400 bg-amber-900/30 px-2 py-1 rounded text-xs border border-amber-500/30">Buy 1 Get 1 50%</span>;
       case 'b2g1_free': return <span className="text-purple-400 bg-purple-900/30 px-2 py-1 rounded text-xs border border-purple-500/30">Buy 2 Get 1 FREE</span>;
+      case 'b1g1_fixed': return <span className="text-cyan-400 bg-cyan-900/30 px-2 py-1 rounded text-xs border border-cyan-500/30">Buy 1, 2nd for ${Number(value).toFixed(2)}</span>;
       default: return <span className="text-gray-400">Discount</span>;
     }
   };
@@ -891,12 +892,22 @@ export default function AdminDashboard() {
                         <option value="b1g1_free">Buy 1 Get 1 FREE</option>
                         <option value="bogo_50">Buy 1 Get 1 50% OFF</option>
                         <option value="b2g1_free">Buy 2 Get 1 FREE</option>
+                        <option value="b1g1_fixed">Buy 1, Get 2nd for $X</option>
                       </select>
                     </div>
                     {(newPromo.discount_type === 'percentage' || newPromo.discount_type === 'fixed') && (
                       <div>
                         <label className="block text-sm font-bold text-gray-300 mb-2 flex items-center gap-1"><Percent className="w-4 h-4 text-amber-400" /> Value</label>
-                        <input type="number" required value={newPromo.discount_value} onChange={(e) => setNewPromo({ ...newPromo, discount_value: Number(e.target.value) })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white focus:border-[#00AEEF]" />
+                        <input type="number" required min="0" step="0.01" value={newPromo.discount_value} onChange={(e) => setNewPromo({ ...newPromo, discount_value: Number(e.target.value) })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white focus:border-[#00AEEF]" />
+                      </div>
+                    )}
+                    {newPromo.discount_type === 'b1g1_fixed' && (
+                      <div className="md:col-span-2">
+                        <label className="block text-sm font-bold text-gray-300 mb-2">Price of the 2nd Item ($)</label>
+                        <input type="number" required min="0" step="0.01" value={newPromo.discount_value} onChange={(e) => setNewPromo({ ...newPromo, discount_value: Number(e.target.value) })} placeholder="e.g. 9.99" className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white focus:border-[#00AEEF]" />
+                        <p className="text-xs text-gray-500 mt-2">
+                          Customer pays full price for the 1st item and ${(Number(newPromo.discount_value) || 0).toFixed(2)} for the 2nd. In each pair the cheaper item gets the special price (e.g. $24.99 + $24.99 → $24.99 + ${(Number(newPromo.discount_value) || 0).toFixed(2)}).
+                        </p>
                       </div>
                     )}
                     {newPromo.discount_type === 'percentage' && (
@@ -1120,10 +1131,10 @@ export default function AdminDashboard() {
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">Offer Type</label>
                     <select value={editingPromo.discount_type} onChange={(e) => setEditingPromo({ ...editingPromo, discount_type: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF]">
-                      <option value="percentage">Percentage (%)</option><option value="fixed">Fixed (\$)</option><option value="b1g1_free">Buy 1 Get 1 FREE</option><option value="bogo_50">Buy 1 Get 1 50%</option><option value="b2g1_free">Buy 2 Get 1 FREE</option>
+                      <option value="percentage">Percentage (%)</option><option value="fixed">Fixed (\$)</option><option value="b1g1_free">Buy 1 Get 1 FREE</option><option value="bogo_50">Buy 1 Get 1 50%</option><option value="b2g1_free">Buy 2 Get 1 FREE</option><option value="b1g1_fixed">Buy 1, Get 2nd for $X</option>
                     </select>
                   </div>
-                  <div><label className="block text-xs text-gray-400 mb-1">Value</label><input type="number" value={editingPromo.discount_value} onChange={(e) => setEditingPromo({ ...editingPromo, discount_value: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF]" /></div>
+                  <div><label className="block text-xs text-gray-400 mb-1">{editingPromo.discount_type === 'b1g1_fixed' ? 'Price of 2nd Item ($)' : 'Value'}</label><input type="number" min="0" step="0.01" value={editingPromo.discount_value} onChange={(e) => setEditingPromo({ ...editingPromo, discount_value: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF]" /></div>
                   <div><label className="block text-xs text-gray-400 mb-1">Max Discount (\$)</label><input type="number" min="0" value={editingPromo.max_discount_amount || ''} onChange={(e) => setEditingPromo({ ...editingPromo, max_discount_amount: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF]" /></div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">

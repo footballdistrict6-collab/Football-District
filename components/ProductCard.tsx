@@ -2,8 +2,6 @@
 
 import Link from 'next/link';
 import { ShoppingCart, Award, Clock } from 'lucide-react';
-import { useCartStore } from '@/store/cart';
-import { trackFbEvent } from '@/lib/fbPixel';
 
 interface ProductCardProps {
   id: string | number;
@@ -24,7 +22,6 @@ export default function ProductCard({
   loyaltyPoints = 20,
   inStock = true
 }: ProductCardProps) {
-  const { addItem } = useCartStore();
 
   // فحص هل المنتج متاح للطلب المسبق (Pre-Order)
   const isPreOrder = 
@@ -36,38 +33,8 @@ export default function ProductCard({
     title?.toLowerCase().includes('pre-order') ||
     title?.toLowerCase().includes('preorder');
 
-  const handleAddToCart = (e: React.MouseEvent) => {
-    e.preventDefault(); 
-    e.stopPropagation();
-
-    if (!inStock) {
-      alert("⚠️ Sorry, this item is currently Out of Stock.");
-      return;
-    }
-
-    const finalPoints = Number(loyaltyPoints) > 0 ? Number(loyaltyPoints) : 20;
-
-    addItem({
-      id: `${id}-L`,
-      title: isPreOrder ? `[Pre-Order] ${title}` : title,
-      price: price.toString(),
-      image: imageUrl || 'https://images.unsplash.com/photo-1583318433420-532155e9d9e4?q=80&w=500&auto=format&fit=crop',
-      quantity: 1,
-      loyalty_points_earned: finalPoints
-    });
-
-    // إرسال حدث AddToCart إلى Meta Pixel
-    trackFbEvent('AddToCart', {
-      content_name: title,
-      content_category: category,
-      content_ids: [String(id)],
-      content_type: 'product',
-      value: parseFloat(price) || 0,
-      currency: 'USD'
-    });
-
-    alert(isPreOrder ? `✅ Added to cart as Pre-Order (+${finalPoints} PTS)` : `✅ Added to cart (+${finalPoints} PTS)`);
-  };
+  // No quick-add here: every item needs a size (variant) for checkout and stock, so the
+  // cart icon takes the shopper to the product page, where they pick a size and add it.
 
   return (
     <Link href={`/product/${id}`} className="block group">
@@ -118,9 +85,8 @@ export default function ProductCard({
 
           <div className="flex justify-between items-center mt-4">
             <span className="text-xl font-bold text-white">${price}</span>
-            <button 
-              onClick={handleAddToCart}
-              disabled={!inStock}
+            <span
+              aria-hidden="true"
               className={`p-2.5 rounded-full transition shadow-md ${
                 !inStock 
                   ? 'bg-[#222] text-gray-600 cursor-not-allowed' 
@@ -128,10 +94,10 @@ export default function ProductCard({
                     ? 'bg-purple-950/80 hover:bg-purple-600 text-purple-300 hover:text-white border border-purple-500/40'
                     : 'bg-[#1f1f1f] hover:bg-[#00AEEF] text-white'
               }`}
-              title={!inStock ? "Out of Stock" : isPreOrder ? "Pre-Order Item" : "Add to Cart"}
+              title={!inStock ? "Out of Stock" : isPreOrder ? "Choose size to pre-order" : "Choose size"}
             >
               <ShoppingCart className="w-5 h-5" />
-            </button>
+            </span>
           </div>
         </div>
 

@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 
 export interface CartItem {
   id: string;
+  product_id?: string; // base products.id, used for analytics content_ids
   title: string;
   price: string;
   image: string;
@@ -18,7 +19,9 @@ interface CartState {
   removeItem: (id: string) => void;
   clearCart: () => void;
   // أضفنا تعريف دالة تحديث الكمية هنا
-  updateQuantity: (id: string, quantity: number) => void; 
+  updateQuantity: (id: string, quantity: number) => void;
+  // تحديث الأسعار بالأسعار الحالية من الخادم (عند تغيّر السعر) — { [cartLineId]: unitPrice }
+  setItemPrices: (prices: Record<string, number>) => void;
 }
 
 export const useCartStore = create<CartState>()(
@@ -56,6 +59,12 @@ export const useCartStore = create<CartState>()(
             // نستخدم Math.max لضمان أن الكمية لا تقل عن 1 أبداً
             ? { ...item, quantity: Math.max(1, quantity) } 
             : item
+        ),
+      })),
+
+      setItemPrices: (prices) => set((state) => ({
+        items: state.items.map((item) =>
+          prices[item.id] !== undefined ? { ...item, price: String(prices[item.id]) } : item
         ),
       })),
 

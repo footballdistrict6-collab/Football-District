@@ -1,10 +1,20 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { useCartStore } from '@/store/cart';
+import { useCartStore, type CartItem } from '@/store/cart';
 import { supabase } from '@/lib/supabase';
-import { trackFbEvent } from '@/lib/fbPixel';
+import { calculatePromoDiscount } from '@/lib/promo';
+import { trackInitiateCheckout, trackPurchase, productIdFromCartItem, type TrackedItem } from '@/lib/analytics';
+
+const toTrackedItems = (items: CartItem[]): TrackedItem[] =>
+  items.map((i) => ({
+    productId: productIdFromCartItem(i),
+    name: i.title,
+    category: i.category,
+    price: parseFloat(i.price) || 0,
+    quantity: Number(i.quantity) || 1,
+  }));
 import {
   ShoppingBag,
   Truck,
@@ -18,7 +28,7 @@ import {
 import Link from 'next/link';
 
 export default function CheckoutPage() {
-  const { items, clearCart } = useCartStore();
+  const { items, clearCart, setItemPrices } = useCartStore();
   const router = useRouter();
 
   // بيانات نموذج الطلب
@@ -45,17 +55,14 @@ export default function CheckoutPage() {
   const shipping = 4.00;
   const total = Math.max(0, subtotal + shipping - discountAmount);
 
-  // إرسال حدث InitiateCheckout عند دخول صفحة إتمام الطلب
+  // إرسال حدث InitiateCheckout مرة واحدة عند دخول صفحة إتمام الطلب
+  // (the only InitiateCheckout source; ref guards against Strict Mode's double effect)
+  const checkoutTracked = useRef(false);
   useEffect(() => {
-    if (items.length > 0) {
-      trackFbEvent('InitiateCheckout', {
-        num_items: items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0),
-        value: parseFloat(total.toFixed(2)),
-        currency: 'USD',
-        content_ids: items.map(item => item.variant_id || item.id),
-        content_type: 'product'
-      });
-    }
+    if (checkoutTracked.current || items.length === 0) return;
+    checkoutTracked.current = true;
+    trackInitiateCheckout(toTrackedItems(items), subtotal + shipping);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // --- النظام الذكي لتطبيق أكواد الخصم من قاعدة البيانات ---
@@ -82,81 +89,23 @@ export default function CheckoutPage() {
         return;
       }
 
-      let eligibleItems: { price: number; category: string; title: string }[] = [];
+      // Same calculation /api/checkout uses (dates, minimum order, max discount, categories)
+      const result = calculatePromoDiscount(
+        promo,
+        items.map((item) => ({
+          price: parseFloat(item.price) || 0,
+          quantity: Number(item.quantity) || 1,
+          category: item.category,
+        }))
+      );
 
-      items.forEach((item: any) => {
-        const isEligible = !promo.target_categories || promo.target_categories.length === 0 || promo.target_categories.includes(item.category);
-
-        if (isEligible) {
-          const qty = Number(item.quantity) || 1;
-          const price = parseFloat(item.price) || 0;
-          for (let i = 0; i < qty; i++) {
-            eligibleItems.push({ price, category: item.category, title: item.title });
-          }
-        }
-      });
-
-      if (eligibleItems.length === 0) {
-        setVoucherError('⚠️ This promo code is not applicable to the items in your bag.');
+      if (!result.ok) {
+        setVoucherError(result.error);
         setIsApplyingVoucher(false);
         return;
       }
 
-      eligibleItems.sort((a, b) => a.price - b.price);
-      const eligibleSubtotal = eligibleItems.reduce((sum, item) => sum + item.price, 0);
-      let calculatedDiscount = 0;
-
-      switch (promo.discount_type) {
-        case 'percentage':
-          calculatedDiscount = eligibleSubtotal * (Number(promo.discount_value) / 100);
-          break;
-        case 'fixed':
-          calculatedDiscount = Math.min(eligibleSubtotal, Number(promo.discount_value));
-          break;
-        case 'b1g1_free': // --- الكود الجديد: اشتر 1 واحصل على 1 مجاناً ---
-          if (eligibleItems.length < 2) {
-            setVoucherError('⚠️ This offer requires at least 2 eligible items in your bag.');
-            setIsApplyingVoucher(false);
-            return;
-          }
-          const b1g1Pairs = Math.floor(eligibleItems.length / 2);
-          for (let i = 0; i < b1g1Pairs; i++) {
-            calculatedDiscount += eligibleItems[i].price; // خصم 100% من سعر القطعة الأرخص
-          }
-          break;
-        case 'bogo_50':
-          if (eligibleItems.length < 2) {
-            setVoucherError('⚠️ This offer requires at least 2 eligible items in your bag.');
-            setIsApplyingVoucher(false);
-            return;
-          }
-          const bogoPairs = Math.floor(eligibleItems.length / 2);
-          for (let i = 0; i < bogoPairs; i++) {
-            calculatedDiscount += eligibleItems[i].price * 0.5;
-          }
-          break;
-        case 'b2g1_free':
-          if (eligibleItems.length < 3) {
-            setVoucherError('⚠️ This offer requires at least 3 eligible items in your bag.');
-            setIsApplyingVoucher(false);
-            return;
-          }
-          const b2g1Groups = Math.floor(eligibleItems.length / 3);
-          for (let i = 0; i < b2g1Groups; i++) {
-            calculatedDiscount += eligibleItems[i].price;
-          }
-          break;
-        default:
-          calculatedDiscount = 0;
-      }
-
-      if (calculatedDiscount <= 0) {
-        setVoucherError('⚠️ Code applied, but no discount amount was generated based on your bag contents.');
-        setIsApplyingVoucher(false);
-        return;
-      }
-
-      setDiscountAmount(Number(calculatedDiscount.toFixed(2)));
+      setDiscountAmount(result.discount);
       setAppliedVoucher(`${promo.code}`);
       setVoucherCode('');
 
@@ -192,75 +141,85 @@ export default function CheckoutPage() {
 
     setIsSubmitting(true);
 
-    const totalPointsEarned = items.reduce((sum, item) => {
-      const points = Number(item.loyalty_points_earned) > 0 ? Number(item.loyalty_points_earned) : 20;
-      return sum + (points * (Number(item.quantity) || 1));
-    }, 0);
+    // 1. إنشاء الطلب عبر الخادم (/api/checkout): الخادم يعيد حساب الأسعار والخصم والنقاط
+    //    من قاعدة البيانات، ثم يرسل إيميل الطلب وحدث Purchase إلى Meta CAPI
+    const trackedItems = toTrackedItems(items);
+    let orderId: string | null = null;
+    let orderTotal = Number(total.toFixed(2));
+    let error: { message: string } | null = null;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify({
+          customer: formData,
+          promoCode: appliedVoucher,
+          lines: items.map((i) => ({
+            lineId: i.id,
+            productId: productIdFromCartItem(i),
+            variantId: i.variant_id,
+            quantity: Number(i.quantity) || 1,
+            title: i.title,
+          })),
+          // Server refuses the order if its own total differs from what the customer sees
+          expectedTotal: Number(total.toFixed(2)),
+          sourceUrl: window.location.href,
+        }),
+      });
+      const result = await res.json().catch(() => ({}));
 
-    // 1. الدفع عبر المعاملة الآمنة في قاعدة البيانات (Transaction)
-    const { data: orderId, error } = await supabase.rpc('process_checkout', {
-      p_first_name: formData.first_name.trim(),
-      p_last_name: formData.last_name.trim(),
-      p_phone: formData.phone.trim(),
-      p_address: formData.address.trim(),
-      p_notes: formData.notes.trim() || null,
-      p_source: 'Website', // وضع المصدر تلقائياً كـ Website
-      p_promo: appliedVoucher || null,
-      p_total: Number(total.toFixed(2)),
-      p_points_earned: totalPointsEarned,
-      p_items: items.map((i: any) => ({
-        variant_id: i.variant_id,
-        qty: Number(i.quantity) || 1,
-        price: parseFloat(i.price) || 0
-      }))
-    });
+      if (res.status === 409 && result.code === 'PRICE_CHANGED') {
+        // Refresh the bag with current prices and let the customer review before re-submitting
+        setItemPrices(result.prices || {});
+        setDiscountAmount(Number(result.discount) || 0);
+        alert(`⚠️ ${result.error}\n\nNew total: $${Number(result.total).toFixed(2)}`);
+        setIsSubmitting(false);
+        return;
+      }
+      if (res.status === 409 && result.code === 'PROMO_INVALID') {
+        handleRemoveVoucher();
+        setVoucherError(result.error);
+        alert(`${result.error}\n\nThe code was removed. Please review your total and place the order again.`);
+        setIsSubmitting(false);
+        return;
+      }
 
-    if (error) {
+      if (res.ok && result.orderId) {
+        orderId = String(result.orderId);
+        orderTotal = Number(result.total) || orderTotal;
+      } else {
+        error = { message: result.error || `Request failed (${res.status})` };
+      }
+    } catch {
+      error = { message: 'Network error, please check your connection and try again.' };
+    }
+
+    if (error || !orderId) {
+      const message = error?.message || 'Order could not be created';
       // إذا نفدت الكمية أثناء الدفع
-      if (error.message.includes('Out of stock')) {
+      if (message.includes('Out of stock')) {
         alert("⚠️ Sorry, one or more items in your cart just went out of stock! Please review your cart.");
       } else {
-        alert("🚨 Something went wrong placing your order: " + error.message);
+        alert("🚨 Something went wrong placing your order: " + message);
       }
       setIsSubmitting(false);
       return;
     }
 
-    // 2. إرسال إيميل التأكيد (مع الإبقاء على شكل البيانات القديم لكي لا يتعطل الإيميل)
-    if (orderId) {
-      try {
-        await fetch('/api/send-order-email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: orderId,
-            first_name: formData.first_name,
-            last_name: formData.last_name,
-            phone: formData.phone,
-            address: formData.address,
-            notes: formData.notes,
-            total_amount: total,
-            promo_code: appliedVoucher,
-            items: items // نرسل السلة للإيميل كي تظهر الأسماء والصور
-          }),
-        });
-      } catch (mailErr) {
-        console.error("Didn't send notification email:", mailErr);
-      }
-    }
+    // 2. إيميل الطلب يُرسل من الخادم (/api/checkout) ببيانات موثّقة
 
-    // 3. إرسال حدث Purchase إلى Meta Pixel و CAPI
-    trackFbEvent('Purchase', {
-      value: parseFloat(total.toFixed(2)),
-      currency: 'USD',
-      content_ids: items.map((i: any) => i.variant_id || i.id),
-      content_type: 'product',
-      num_items: items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0),
-      order_id: String(orderId)
-    }, {
-      firstName: formData.first_name.trim(),
-      lastName: formData.last_name.trim(),
-      phone: formData.phone.trim()
+    // 3. حدث Purchase: Pixel في المتصفح + GA4 (نسخة CAPI أُرسلت من الخادم بنفس event_id)
+    // value = the total the server saved on the order (subtotal - discount + shipping)
+    trackPurchase({
+      orderId,
+      items: trackedItems,
+      value: orderTotal,
+      shipping,
+      coupon: appliedVoucher,
     });
 
     // 4. تفريغ السلة وتوجيه العميل

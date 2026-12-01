@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
+import AdminGate from '@/components/admin/AdminGate';
 import * as XLSX from 'xlsx';
 import {
   Package,
@@ -56,7 +57,15 @@ const KIT_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
 const BOOT_SIZES = ['38', '39', '40', '41', '42', '43', '44', '45'];
 const KIDS_SIZES = ['2-4', '4-5', '5-6', '7-8', '9', '10-11', '12-13'];
 
-export default function AdminDashboard() {
+export default function AdminPage() {
+  return (
+    <AdminGate>
+      <AdminDashboard />
+    </AdminGate>
+  );
+}
+
+function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'inventory' | 'orders' | 'loyalty' | 'promos' | 'popup' | 'bulk_price'>('overview');
 
   // States

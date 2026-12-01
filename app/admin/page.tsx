@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import AdminGate from '@/components/admin/AdminGate';
+import PromotionsManager from '@/components/admin/promotions/PromotionsManager';
 import * as XLSX from 'xlsx';
 import {
   Package,
@@ -66,7 +67,7 @@ export default function AdminPage() {
 }
 
 function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'inventory' | 'orders' | 'loyalty' | 'promos' | 'popup' | 'bulk_price'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'inventory' | 'orders' | 'loyalty' | 'promos' | 'promotions' | 'popup' | 'bulk_price'>('overview');
 
   // States
   const [products, setProducts] = useState<any[]>([]);
@@ -553,7 +554,8 @@ function AdminDashboard() {
             <button onClick={() => setActiveTab('bulk_price')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'bulk_price' ? 'bg-green-600 text-white' : 'text-gray-400 hover:text-green-400 border border-transparent hover:border-green-600/30'}`}><DollarSign className="w-4 h-4" /> Bulk Pricing</button>
 
             <button onClick={() => setActiveTab('orders')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'orders' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><ShoppingBag className="w-4 h-4" /> Orders</button>
-            <button onClick={() => setActiveTab('promos')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'promos' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><Tag className="w-4 h-4" /> Promos</button>
+            <button onClick={() => setActiveTab('promos')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'promos' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><Tag className="w-4 h-4" /> Promo codes (old)</button>
+            <button onClick={() => setActiveTab('promotions')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'promotions' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><Sparkles className="w-4 h-4" /> Promotions</button>
             <button onClick={() => setActiveTab('popup')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'popup' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><Megaphone className="w-4 h-4" /> Popup</button>
             <button onClick={() => setActiveTab('loyalty')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'loyalty' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><Award className="w-4 h-4" /> Loyalty</button>
           </div>
@@ -1004,6 +1006,8 @@ function AdminDashboard() {
                 </div>
               </div>
             )}
+
+            {activeTab === 'promotions' && <PromotionsManager />}
 
             {/* 7. تبويب الـ Popup Builder */}
             {activeTab === 'popup' && (

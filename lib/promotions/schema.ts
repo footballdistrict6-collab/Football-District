@@ -377,3 +377,8 @@ export function parsePromotionRow(row: Record<string, unknown>):
     },
   };
 }
+
+/** Form-side (pre-default) shapes for the builder. */
+export type ActionDraft = z.input<typeof ActionSchema>;
+export type ConditionDraft = z.input<typeof ConditionSchema>;
+export type LeafConditionDraft = z.input<typeof LeafConditionSchema>;

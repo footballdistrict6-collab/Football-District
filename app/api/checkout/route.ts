@@ -92,7 +92,6 @@ export async function POST(req: NextRequest) {
   // ---------------------------------------------------------------- place order
   const { result, lines } = cart;
   const byLine = new Map(result.lineDiscounts.map((d) => [d.lineId, d]));
-  const legacyApplied = result.appliedPromos.some((a) => a.id.startsWith('legacy:'));
   const pointsEarned = lines.reduce((s, l) => s + l.points, 0);
 
   const { data: orderId, error } = await supabaseAdmin().rpc('place_order', {
@@ -100,7 +99,7 @@ export async function POST(req: NextRequest) {
     p_user_id: shopper.userId,
     p_customer_key: shopper.customerKey,
     p_phone_key: shopper.phoneKey,
-    p_legacy_promo: legacyApplied ? cart.legacyCode : null,
+    p_legacy_promo: null, // old promo_codes are archived (migration 0006 copied them)
     p_promo_code: result.code?.ok ? result.code.code : null,
     p_totals: {
       subtotal: view.subtotal,

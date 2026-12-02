@@ -4,7 +4,7 @@
  * many random carts. This is the safety net for the migration.
  */
 import { describe, expect, it } from 'vitest';
-import { calculatePromoDiscount, type PromoCode } from '@/lib/promo';
+import { calculatePromoDiscount, type PromoCode } from './fixtures/oldPromoEngine';
 import { applyPromotions } from '../engine';
 import { legacyToPromotion, type LegacyPromoCode } from '../legacy';
 import { PromotionInputSchema } from '../schema';

@@ -16,8 +16,7 @@ import {
   type ResolvedLine,
 } from './checkout';
 import { applyPromotions, type EngineCustomer, type EnginePromotion, type PromotionResult } from './engine';
-import { legacyToPromotion, type LegacyPromoCode } from './legacy';
-import { PromotionInputSchema, parsePromotionRow } from './schema';
+import { parsePromotionRow } from './schema';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isPromotionUuid = (id: string) => UUID.test(id);
@@ -61,13 +60,7 @@ export async function resolveShopper(authHeader: string | null, phone?: string |
   };
 }
 
-interface LoadedPromotions {
-  promotions: EnginePromotion[];
-  /** Set when the entered code exists only in the old promo_codes table (until step 6). */
-  legacyCode: string | null;
-}
-
-async function loadPromotions(code: string | null, shopper: Shopper): Promise<LoadedPromotions> {
+async function loadPromotions(code: string | null, shopper: Shopper): Promise<EnginePromotion[]> {
   const db = supabaseAdmin();
   const [auto, byCode] = await Promise.all([
     db.from('promotions').select('*').eq('trigger', 'automatic').eq('is_active', true),
@@ -81,19 +74,6 @@ async function loadPromotions(code: string | null, shopper: Shopper): Promise<Lo
     const parsed = parsePromotionRow(row);
     if (parsed.ok) promotions.push({ ...parsed.promotion, id: parsed.promotion.id });
     else console.warn(`Promotion ${row.id} skipped: rules do not validate`, parsed.error.issues[0]);
-  }
-
-  // Bridge: codes not yet migrated to `promotions` still work from promo_codes.
-  let legacyCode: string | null = null;
-  if (code && !(byCode.data ?? []).length) {
-    const { data: legacy } = await db.from('promo_codes').select('*').eq('code', code).maybeSingle();
-    if (legacy) {
-      const parsed = PromotionInputSchema.safeParse(legacyToPromotion(legacy as LegacyPromoCode));
-      if (parsed.success) {
-        promotions.push({ ...parsed.data, id: `legacy:${legacy.id}`, usage: { total: Number(legacy.usage_count) || 0, customer: 0 } });
-        legacyCode = String(legacy.code);
-      }
-    }
   }
 
   // Usage counts for limits.
@@ -112,14 +92,13 @@ async function loadPromotions(code: string | null, shopper: Shopper): Promise<Lo
       p.usage = { total: u?.total ?? 0, customer: u?.customer ?? 0 };
     }
   }
-  return { promotions, legacyCode };
+  return promotions;
 }
 
 export interface PricedCart {
   lines: ResolvedLine[];
   result: PromotionResult;
   promotions: EnginePromotion[];
-  legacyCode: string | null;
 }
 
 export type PriceOutcome = { ok: true; cart: PricedCart } | { ok: false; error: string; status: number };
@@ -145,9 +124,9 @@ export async function priceCart(input: { lines: CartLineInput[]; code: string | 
   );
   if ('error' in resolved) return { ok: false, error: resolved.error, status: 409 };
 
-  let loaded: LoadedPromotions;
+  let promotions: EnginePromotion[];
   try {
-    loaded = await loadPromotions(input.code, input.shopper);
+    promotions = await loadPromotions(input.code, input.shopper);
   } catch (e) {
     console.error('Pricing: could not load promotions', e);
     return { ok: false, error: 'Could not check offers right now. Please try again.', status: 503 };
@@ -159,11 +138,11 @@ export async function priceCart(input: { lines: CartLineInput[]; code: string | 
     isLoggedIn: input.shopper.isLoggedIn,
     ordersCount: input.shopper.ordersCount,
   };
-  const result = applyPromotions(toEngineLines(resolved.lines), customer, loaded.promotions, {
+  const result = applyPromotions(toEngineLines(resolved.lines), customer, promotions, {
     code: input.code,
     shipping: SHIPPING_FEE,
   });
-  return { ok: true, cart: { lines: resolved.lines, result, promotions: loaded.promotions, legacyCode: loaded.legacyCode } };
+  return { ok: true, cart: { lines: resolved.lines, result, promotions } };
 }
 
 /** "summer26 " → "SUMMER26"; empty → null. */

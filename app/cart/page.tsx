@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react';
 import { usePricing } from '@/lib/usePricing';
 import PromoCodeBox from '@/components/cart/PromoCodeBox';
 import PriceSummary from '@/components/cart/PriceSummary';
+import CartOffers from '@/components/cart/CartOffers';
 
 // The cart lives in localStorage: render only in the browser to avoid a hydration mismatch.
 const useMounted = () => useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -42,6 +43,7 @@ export default function CartPage() {
 
             {/* قائمة المنتجات مع أزرار التحكم */}
             <div className="w-full lg:w-2/3 space-y-6">
+              <CartOffers pricing={pricing} loading={loading} />
               {items.map((item) => {
                 const line = lineOf(item.id);
                 const discounted = !!line && line.discount > 0;
@@ -54,7 +56,12 @@ export default function CartPage() {
                       </div>
                       <div>
                         <h4 className="font-bold text-lg">{item.title}</h4>
-                        {discounted ? (
+                        {item.is_gift && discounted && line.total === 0 ? (
+                          <p className="mt-1 font-semibold">
+                            <span className="line-through text-gray-500 mr-2">${line.subtotal.toFixed(2)}</span>
+                            <span className="text-pink-400 font-black">FREE</span>
+                          </p>
+                        ) : discounted ? (
                           <p className="mt-1 font-semibold">
                             <span className="line-through text-gray-500 mr-2">${line.subtotal.toFixed(2)}</span>
                             <span className="text-green-400">${line.total.toFixed(2)}</span>
@@ -73,7 +80,7 @@ export default function CartPage() {
 
                     {/* أزرار زيادة وتقليل الكمية وحذف المنتج */}
                     <div className="flex items-center gap-6 self-end sm:self-center">
-                      <div className="flex items-center border border-[#333] rounded-lg bg-[#1a1a1a]">
+                      {!item.is_gift && <div className="flex items-center border border-[#333] rounded-lg bg-[#1a1a1a]">
                         <button
                           onClick={() => updateQuantity(item.id, item.quantity - 1)}
                           className="w-10 h-10 flex items-center justify-center text-gray-400 hover:text-white hover:bg-[#222] transition rounded-l-lg"
@@ -87,7 +94,7 @@ export default function CartPage() {
                         >
                           <Plus className="w-4 h-4" />
                         </button>
-                      </div>
+                      </div>}
 
                       <button
                         onClick={() => removeItem(item.id)}

@@ -7,6 +7,7 @@ import { trackInitiateCheckout, trackPurchase, productIdFromCartItem, type Track
 import { authHeaders, toApiLines, usePricing } from '@/lib/usePricing';
 import PromoCodeBox from '@/components/cart/PromoCodeBox';
 import PriceSummary from '@/components/cart/PriceSummary';
+import CartOffers from '@/components/cart/CartOffers';
 
 const toTrackedItems = (items: CartItem[]): TrackedItem[] =>
   items.map((i) => ({
@@ -296,6 +297,8 @@ export default function CheckoutPage() {
                   </div>
                 ))}
               </div>
+
+              <CartOffers pricing={pricing} loading={pricingLoading} compact />
 
               <div className="border-t border-[#222] pt-4">
                 <PromoCodeBox pricing={pricing} loading={pricingLoading} />

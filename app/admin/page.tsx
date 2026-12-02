@@ -860,8 +860,11 @@ function AdminDashboard() {
                                 const v = variants.find(vr => vr.id === item.variant_id);
                                 return (
                                   <div key={idx} className="flex justify-between text-xs text-gray-300">
-                                    <span>{item.quantity}x {v?.products?.title || 'Item'} (Size: {v?.size || '?'})</span>
-                                    <span className="font-bold text-white">${item.unit_price}</span>
+                                    <span>{item.quantity}x {item.title || v?.products?.title || 'Item'}{!item.title && ` (Size: ${v?.size || '?'})`}</span>
+                                    <span className="font-bold text-white">
+                                      ${item.unit_price}
+                                      {Number(item.discount_amount) > 0 && <span className="text-green-400 ml-2">−${Number(item.discount_amount).toFixed(2)}</span>}
+                                    </span>
                                   </div>
                                 )
                               })
@@ -869,6 +872,20 @@ function AdminDashboard() {
                               Array.isArray(order.items) && order.items.map((item: any, idx: number) => (
                                 <div key={idx} className="flex justify-between text-xs text-gray-300"><span>{item.quantity}x {item.title}</span><span className="font-bold text-white">${item.price}</span></div>
                               ))
+                            )}
+                            {Number(order.discount_total) > 0 && (
+                              <div className="border-t border-[#2d2d2d] pt-2 mt-2 flex justify-between text-xs text-green-400 font-bold">
+                                <span>
+                                  Discount{order.promo_code ? ` (${order.promo_code})` : ''}
+                                  {Array.isArray(order.pricing?.applied) && order.pricing.applied.length > 0 && (
+                                    <span className="text-gray-500 font-normal"> · {order.pricing.applied.map((a: { name: string }) => a.name).join(', ')}</span>
+                                  )}
+                                </span>
+                                <span>−${Number(order.discount_total).toFixed(2)}</span>
+                              </div>
+                            )}
+                            {Number(order.shipping_discount) > 0 && (
+                              <div className="flex justify-between text-xs text-green-400"><span>Free delivery</span><span>−${Number(order.shipping_discount).toFixed(2)}</span></div>
                             )}
                             <div className="border-t border-[#2d2d2d] pt-2 mt-2 flex justify-between items-center text-sm font-extrabold text-white"><span>Total (COD):</span><span className="text-[#00AEEF]">${order.total_amount}</span></div>
                           </div>

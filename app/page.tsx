@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import ProductCard from '@/components/ProductCard';
+import { useStoreOffers } from '@/lib/usePublicPromotions';
 import { ArrowRight, ShieldCheck, Truck, Zap, Flame, Trophy } from 'lucide-react';
 
 export default function HomePage() {
   const [featuredProducts, setFeaturedProducts] = useState<any[]>([]);
+  const storeOffers = useStoreOffers();
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -231,6 +233,7 @@ export default function HomePage() {
                   // تمرير النقاط الحقيقية لتتطابق تماماً مع الكتالوج
                   loyaltyPoints={Number(product.loyalty_points_earned) > 0 ? Number(product.loyalty_points_earned) : 20}
                   inStock={product.in_stock !== false}
+                  offer={storeOffers?.offersFor(product)[0]?.badge}
                 />
               );
             })}

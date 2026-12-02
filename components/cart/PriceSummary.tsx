@@ -1,6 +1,6 @@
 'use client';
 
-import { Lightbulb, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import type { PricingView } from '@/lib/usePricing';
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -64,12 +64,6 @@ export default function PriceSummary({
       </div>
 
       {error && <p className="text-amber-400 text-xs">{error}</p>}
-
-      {pricing?.nearMisses.map((n, i) => (
-        <p key={i} className="text-xs text-[#7fd8f7] flex items-start gap-1.5 pt-1">
-          <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-px" /> {n.text}
-        </p>
-      ))}
     </div>
   );
 }

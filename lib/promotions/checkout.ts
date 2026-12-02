@@ -7,6 +7,7 @@ import type { CatalogProduct, CatalogVariant } from './catalog';
 import { toItemAttributes, variantPrice } from './catalog';
 import type { EngineCartLine, PromotionResult } from './engine';
 import { formatMoney } from './money';
+import type { ItemFilter } from './schema';
 
 export const SHIPPING_FEE = 4;
 /** Name & number printing, charged per unit on top of the item. */
@@ -128,7 +129,7 @@ export interface PricingView {
   code: { code: string; ok: boolean; reason?: string } | null;
   applied: { name: string; code: string | null; discount: number; shippingDiscount: number; text: string }[];
   messages: { kind: 'success' | 'error' | 'info'; text: string }[];
-  nearMisses: { text: string; promotionName: string }[];
+  nearMisses: { text: string; promotionName: string; filter?: ItemFilter; missingQuantity?: number; missingAmount?: number }[];
   gifts: { productId: string; variantId?: string; quantity: number; promotionName: string }[];
   orphanGiftLineIds: string[];
 }
@@ -162,7 +163,13 @@ export function toPricingView(lines: ResolvedLine[], r: PromotionResult): Pricin
       text: [a.discount ? `−${formatMoney(a.discount)}` : '', a.shippingDiscount ? 'free shipping' : ''].filter(Boolean).join(', '),
     })),
     messages: r.messages.map((m) => ({ kind: m.kind, text: m.text })),
-    nearMisses: r.nearMisses.map((n) => ({ text: n.text, promotionName: n.promotionName })),
+    nearMisses: r.nearMisses.map((n) => ({
+      text: n.text,
+      promotionName: n.promotionName,
+      filter: n.filter,
+      missingQuantity: n.missingQuantity,
+      missingAmount: n.missingAmount,
+    })),
     gifts: r.gifts.map((g) => ({
       productId: g.productId,
       variantId: g.variantId,

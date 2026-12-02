@@ -1,7 +1,7 @@
 "use client";
 
 import Link from 'next/link';
-import { ShoppingCart, Award, Clock } from 'lucide-react';
+import { ShoppingCart, Award, Clock, Tag } from 'lucide-react';
 
 interface ProductCardProps {
   id: string | number;
@@ -11,6 +11,8 @@ interface ProductCardProps {
   imageUrl: string;
   loyaltyPoints?: number;
   inStock?: boolean;
+  /** Offer badge text (from an active automatic promotion). */
+  offer?: string;
 }
 
 export default function ProductCard({ 
@@ -20,7 +22,8 @@ export default function ProductCard({
   category, 
   imageUrl, 
   loyaltyPoints = 20,
-  inStock = true
+  inStock = true,
+  offer,
 }: ProductCardProps) {
 
   // فحص هل المنتج متاح للطلب المسبق (Pre-Order)
@@ -52,6 +55,13 @@ export default function ProductCard({
           {isPreOrder && (
             <span className="absolute top-2.5 left-2.5 bg-purple-600 text-white border border-purple-400/60 text-[10px] font-black tracking-wider uppercase px-2.5 py-1 rounded-md flex items-center gap-1.5 shadow-[0_0_12px_rgba(168,85,247,0.5)] z-10">
               <Clock className="w-3 h-3 stroke-[2.5]" /> PRE-ORDER
+            </span>
+          )}
+
+          {/* شارة العرض (Promotion) */}
+          {offer && inStock && (
+            <span className={`absolute ${isPreOrder ? 'top-10' : 'top-2.5'} left-2.5 max-w-[85%] truncate bg-[#00AEEF] text-white text-[10px] font-black tracking-wider uppercase px-2.5 py-1 rounded-md flex items-center gap-1.5 shadow-[0_0_12px_rgba(0,174,239,0.5)] z-10`}>
+              <Tag className="w-3 h-3 shrink-0 stroke-[2.5]" /> {offer}
             </span>
           )}
 

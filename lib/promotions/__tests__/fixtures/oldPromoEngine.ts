@@ -1,4 +1,9 @@
 /**
+ * FROZEN copy of the old lib/promo.ts (removed in step 6), kept only so
+ * legacy.test.ts can keep proving the migrated codes behave exactly as before.
+ * Do not use in app code.
+ */
+/**
  * Promo-code discount calculation. Shared by the checkout page (preview) and
  * /api/checkout (authoritative), so the customer always sees what the server charges.
  */

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { useStoreOffers } from '@/lib/usePublicPromotions';
 import { useCartStore } from '@/store/cart';
 import { 
   ShoppingCart, 
@@ -37,6 +38,7 @@ export default function ProductDetailPage({ params }: PageProps) {
   
   // حالة المتغيرات والمخزون
   const [variants, setVariants] = useState<any[]>([]);
+  const storeOffers = useStoreOffers();
   const [selectedVariant, setSelectedVariant] = useState<any | null>(null);
   const [selectedSize, setSelectedSize] = useState('');
 
@@ -310,6 +312,25 @@ export default function ProductDetailPage({ params }: PageProps) {
                 </span>
               </div>
             </div>
+
+            {/* العروض الفعالة على هذا المنتج */}
+            {product && storeOffers && (() => {
+              const realVariants = variants.filter((v) => !String(v.id).startsWith('fallback-'));
+              const offers = storeOffers.offersFor(product, realVariants.length ? realVariants : null);
+              if (!offers.length) return null;
+              return (
+                <div className="bg-[#00AEEF]/5 border border-[#00AEEF]/30 rounded-xl p-4 space-y-3">
+                  <p className="text-[11px] font-black uppercase tracking-widest text-[#00AEEF]">Offers on this item</p>
+                  {offers.map((o) => (
+                    <div key={o.id} className="text-sm">
+                      <span className="inline-block bg-[#00AEEF] text-white text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded mr-2 align-middle">{o.badge}</span>
+                      <span className="text-gray-200 align-middle">{o.description || o.summary}</span>
+                    </div>
+                  ))}
+                  <p className="text-[11px] text-gray-500">Applied automatically in your bag.</p>
+                </div>
+              );
+            })()}
 
             {/* تنبيه منتجات الـ Pre-Order */}
             {isPreOrder && (

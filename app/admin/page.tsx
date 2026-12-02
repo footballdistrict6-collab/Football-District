@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
+import AdminGate from '@/components/admin/AdminGate';
+import PromotionsManager from '@/components/admin/promotions/PromotionsManager';
 import * as XLSX from 'xlsx';
 import {
   Package,
@@ -10,15 +12,11 @@ import {
   Plus,
   Edit3,
   Trash2,
-  CheckCircle2,
-  Clock,
   RefreshCw,
   Upload,
   X,
   Tag,
   Power,
-  PowerOff,
-  Percent,
   Megaphone,
   Eye,
   EyeOff,
@@ -29,8 +27,6 @@ import {
   Smartphone,
   Box,
   DollarSign, // تم إرجاع أيقونة ميزة الأسعار المجمعة
-  Search, // 🆕 للبحث في العروض
-  Calendar // 🆕 لتواريخ العروض
 } from 'lucide-react';
 
 const STORE_CATEGORIES = [
@@ -56,14 +52,21 @@ const KIT_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
 const BOOT_SIZES = ['38', '39', '40', '41', '42', '43', '44', '45'];
 const KIDS_SIZES = ['2-4', '4-5', '5-6', '7-8', '9', '10-11', '12-13'];
 
-export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'inventory' | 'orders' | 'loyalty' | 'promos' | 'popup' | 'bulk_price'>('overview');
+export default function AdminPage() {
+  return (
+    <AdminGate>
+      <AdminDashboard />
+    </AdminGate>
+  );
+}
+
+function AdminDashboard() {
+  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'inventory' | 'orders' | 'loyalty' | 'promotions' | 'popup' | 'bulk_price'>('overview');
 
   // States
   const [products, setProducts] = useState<any[]>([]);
   const [variants, setVariants] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
-  const [promos, setPromos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [isUploading, setIsUploading] = useState(false);
@@ -79,13 +82,6 @@ export default function AdminDashboard() {
     title: '', price: '', category: 'Kits', league: 'Premier League', imageUrl: '', loyalty_points_earned: 20, initial_stock: 10
   });
 
-  // 🆕 تم تحديث حالة العروض الترويجية (Promos) لتشمل الميزات الاحترافية
-  const [newPromo, setNewPromo] = useState({
-    code: '', description: '', discount_type: 'percentage', discount_value: 0, target_categories: [] as string[],
-    min_order_amount: 0, max_discount_amount: '', start_date: '', expiration_date: '', usage_limit: '', usage_per_customer: ''
-  });
-  const [editingPromo, setEditingPromo] = useState<any | null>(null);
-  const [promoSearchQuery, setPromoSearchQuery] = useState('');
 
   const [popupSettings, setPopupSettings] = useState({
     is_active: false,
@@ -130,8 +126,6 @@ export default function AdminDashboard() {
     const { data: storeSettings } = await supabase.from('store_settings').select('loyalty_point_value_usd').eq('id', 1).single();
     if (storeSettings && storeSettings.loyalty_point_value_usd) setPointValueUsd(Number(storeSettings.loyalty_point_value_usd));
 
-    const { data: promoData } = await supabase.from('promo_codes').select('*').order('id', { ascending: false });
-    if (promoData) setPromos(promoData);
 
     const { data: popupData } = await supabase.from('popup_settings').select('*').eq('id', 1).single();
     if (popupData) {
@@ -331,15 +325,14 @@ export default function AdminDashboard() {
     e.preventDefault();
     if (!waOrder.variant_id) return alert('⚠️ Please select a product/size.');
 
-    const selectedVar = variants.find(v => v.id.toString() === waOrder.variant_id);
-    const unitPrice = selectedVar?.products?.price || 0;
-    const totalAmount = unitPrice * waOrder.qty;
-
-    const { data: orderId, error } = await supabase.rpc('process_checkout', {
-      p_first_name: waOrder.first_name, p_last_name: waOrder.last_name, p_phone: waOrder.phone, p_address: waOrder.address,
-      p_notes: 'Manual WhatsApp Order', p_source: 'WhatsApp', p_promo: null, p_total: totalAmount, p_points_earned: 0,
-      p_items: [{ variant_id: Number(waOrder.variant_id), qty: Number(waOrder.qty), price: unitPrice }]
+    const { data: { session } } = await supabase.auth.getSession();
+    const res = await fetch('/api/admin/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
+      body: JSON.stringify({ ...waOrder, variant_id: Number(waOrder.variant_id), qty: Number(waOrder.qty) }),
     });
+    const created = await res.json().catch(() => ({}));
+    const error = res.ok ? null : { message: String(created.error || `Request failed (${res.status})`) };
 
     if (error) {
       if (error.message.includes('Out of stock')) alert("⚠️ This size does not have enough stock!");
@@ -356,84 +349,6 @@ export default function AdminDashboard() {
   const handleSaveLoyaltySettings = async () => {
     await supabase.from('store_settings').upsert([{ id: 1, loyalty_point_value_usd: pointValueUsd }]); alert("✅ تم الحفظ!");
   };
-
-  // -----------------------------------------------------------------------------------
-  // 🔥 دوال الأكواد الترويجية (الاحترافية والمحدثة) 🆕
-  // -----------------------------------------------------------------------------------
-  const toggleCategoryForPromo = (category: string) => {
-    const isSelected = newPromo.target_categories.includes(category);
-    if (isSelected) setNewPromo({ ...newPromo, target_categories: newPromo.target_categories.filter(c => c !== category) });
-    else setNewPromo({ ...newPromo, target_categories: [...newPromo.target_categories, category] });
-  };
-
-  const handleAddPromoCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newPromo.code) return;
-    const finalCategories = newPromo.target_categories.length > 0 ? newPromo.target_categories : STORE_CATEGORIES;
-
-    const payload = {
-      code: newPromo.code.toUpperCase().replace(/\s/g, ''),
-      description: newPromo.description,
-      discount_type: newPromo.discount_type,
-      discount_value: Number(newPromo.discount_value),
-      target_categories: finalCategories,
-      min_order_amount: Number(newPromo.min_order_amount) || 0,
-      max_discount_amount: newPromo.max_discount_amount ? Number(newPromo.max_discount_amount) : null,
-      start_date: newPromo.start_date ? new Date(newPromo.start_date).toISOString() : null,
-      expiration_date: newPromo.expiration_date ? new Date(newPromo.expiration_date).toISOString() : null,
-      usage_limit: newPromo.usage_limit ? Number(newPromo.usage_limit) : null,
-      usage_per_customer: newPromo.usage_per_customer ? Number(newPromo.usage_per_customer) : null,
-    };
-
-    const { error } = await supabase.from('promo_codes').insert([payload]);
-    if (!error) {
-      alert("✅ Promo Code successfully created!");
-      setNewPromo({ code: '', description: '', discount_type: 'percentage', discount_value: 0, target_categories: [], min_order_amount: 0, max_discount_amount: '', start_date: '', expiration_date: '', usage_limit: '', usage_per_customer: '' });
-      fetchData();
-    }
-    else alert("🚨 Error: This code might already exist or you didn't run the SQL update.");
-  };
-
-  // 🆕 دالة جديدة لحفظ تعديلات كود موجود
-  const handleSaveEditPromo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingPromo) return;
-    const payload = {
-      code: editingPromo.code.toUpperCase().replace(/\s/g, ''),
-      description: editingPromo.description,
-      discount_type: editingPromo.discount_type,
-      discount_value: Number(editingPromo.discount_value),
-      min_order_amount: Number(editingPromo.min_order_amount) || 0,
-      max_discount_amount: editingPromo.max_discount_amount ? Number(editingPromo.max_discount_amount) : null,
-      start_date: editingPromo.start_date ? new Date(editingPromo.start_date).toISOString() : null,
-      expiration_date: editingPromo.expiration_date ? new Date(editingPromo.expiration_date).toISOString() : null,
-      usage_limit: editingPromo.usage_limit ? Number(editingPromo.usage_limit) : null,
-    };
-
-    const { error } = await supabase.from('promo_codes').update(payload).eq('id', editingPromo.id);
-    if (!error) { alert("✅ Promo updated successfully!"); setEditingPromo(null); fetchData(); }
-    else alert("🚨 Error updating promo.");
-  };
-
-  const togglePromoStatus = async (id: number, currentStatus: boolean) => { await supabase.from('promo_codes').update({ is_active: !currentStatus }).eq('id', id); fetchData(); };
-  const handleDeletePromo = async (id: number) => { if (!confirm("❓ Delete this promotion?")) return; await supabase.from('promo_codes').delete().eq('id', id); fetchData(); };
-
-  const getPromoTypeBadge = (type: string, value: number) => {
-    switch (type) {
-      case 'percentage': return <span className="text-blue-400 bg-blue-900/30 px-2 py-1 rounded text-xs border border-blue-500/30">{value}% OFF</span>;
-      case 'fixed': return <span className="text-green-400 bg-green-900/30 px-2 py-1 rounded text-xs border border-green-500/30">${value} OFF</span>;
-      case 'b1g1_free': return <span className="text-pink-400 bg-pink-900/30 px-2 py-1 rounded text-xs border border-pink-500/30">Buy 1 Get 1 FREE</span>;
-      case 'bogo_50': return <span className="text-amber-400 bg-amber-900/30 px-2 py-1 rounded text-xs border border-amber-500/30">Buy 1 Get 1 50%</span>;
-      case 'b2g1_free': return <span className="text-purple-400 bg-purple-900/30 px-2 py-1 rounded text-xs border border-purple-500/30">Buy 2 Get 1 FREE</span>;
-      case 'b1g1_fixed': return <span className="text-cyan-400 bg-cyan-900/30 px-2 py-1 rounded text-xs border border-cyan-500/30">Buy 1, 2nd for ${Number(value).toFixed(2)}</span>;
-      default: return <span className="text-gray-400">Discount</span>;
-    }
-  };
-
-  // 🆕 فلترة العروض باستخدام شريط البحث
-  const filteredPromos = promos.filter(p => p.code.toLowerCase().includes(promoSearchQuery.toLowerCase()) || p.description?.toLowerCase().includes(promoSearchQuery.toLowerCase()));
-
-  // -----------------------------------------------------------------------------------
 
   const handleAddPopupPromo = () => {
     setPopupSettings({
@@ -544,7 +459,7 @@ export default function AdminDashboard() {
             <button onClick={() => setActiveTab('bulk_price')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'bulk_price' ? 'bg-green-600 text-white' : 'text-gray-400 hover:text-green-400 border border-transparent hover:border-green-600/30'}`}><DollarSign className="w-4 h-4" /> Bulk Pricing</button>
 
             <button onClick={() => setActiveTab('orders')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'orders' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><ShoppingBag className="w-4 h-4" /> Orders</button>
-            <button onClick={() => setActiveTab('promos')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'promos' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><Tag className="w-4 h-4" /> Promos</button>
+            <button onClick={() => setActiveTab('promotions')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'promotions' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><Sparkles className="w-4 h-4" /> Promotions</button>
             <button onClick={() => setActiveTab('popup')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'popup' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><Megaphone className="w-4 h-4" /> Popup</button>
             <button onClick={() => setActiveTab('loyalty')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${activeTab === 'loyalty' ? 'bg-[#00AEEF] text-white' : 'text-gray-400 hover:text-white'}`}><Award className="w-4 h-4" /> Loyalty</button>
           </div>
@@ -850,8 +765,11 @@ export default function AdminDashboard() {
                                 const v = variants.find(vr => vr.id === item.variant_id);
                                 return (
                                   <div key={idx} className="flex justify-between text-xs text-gray-300">
-                                    <span>{item.quantity}x {v?.products?.title || 'Item'} (Size: {v?.size || '?'})</span>
-                                    <span className="font-bold text-white">${item.unit_price}</span>
+                                    <span>{item.quantity}x {item.title || v?.products?.title || 'Item'}{!item.title && ` (Size: ${v?.size || '?'})`}</span>
+                                    <span className="font-bold text-white">
+                                      ${item.unit_price}
+                                      {Number(item.discount_amount) > 0 && <span className="text-green-400 ml-2">−${Number(item.discount_amount).toFixed(2)}</span>}
+                                    </span>
                                   </div>
                                 )
                               })
@@ -859,6 +777,20 @@ export default function AdminDashboard() {
                               Array.isArray(order.items) && order.items.map((item: any, idx: number) => (
                                 <div key={idx} className="flex justify-between text-xs text-gray-300"><span>{item.quantity}x {item.title}</span><span className="font-bold text-white">${item.price}</span></div>
                               ))
+                            )}
+                            {Number(order.discount_total) > 0 && (
+                              <div className="border-t border-[#2d2d2d] pt-2 mt-2 flex justify-between text-xs text-green-400 font-bold">
+                                <span>
+                                  Discount{order.promo_code ? ` (${order.promo_code})` : ''}
+                                  {Array.isArray(order.pricing?.applied) && order.pricing.applied.length > 0 && (
+                                    <span className="text-gray-500 font-normal"> · {order.pricing.applied.map((a: { name: string }) => a.name).join(', ')}</span>
+                                  )}
+                                </span>
+                                <span>−${Number(order.discount_total).toFixed(2)}</span>
+                              </div>
+                            )}
+                            {Number(order.shipping_discount) > 0 && (
+                              <div className="flex justify-between text-xs text-green-400"><span>Free delivery</span><span>−${Number(order.shipping_discount).toFixed(2)}</span></div>
                             )}
                             <div className="border-t border-[#2d2d2d] pt-2 mt-2 flex justify-between items-center text-sm font-extrabold text-white"><span>Total (COD):</span><span className="text-[#00AEEF]">${order.total_amount}</span></div>
                           </div>
@@ -870,131 +802,7 @@ export default function AdminDashboard() {
               </div>
             )}
 
-            {/* 🆕 6. تبويب الأكواد الذكية (Promos) المحدث والمطور 🆕 */}
-            {activeTab === 'promos' && (
-              <div className="space-y-8 animate-fadeIn">
-                <form onSubmit={handleAddPromoCode} className="bg-[#121212] p-8 rounded-2xl border border-[#1f1f1f] shadow-xl max-w-5xl mx-auto space-y-6">
-                  <h3 className="font-bold text-xl border-b border-[#222] pb-4 flex items-center gap-2">
-                    <Tag className="w-6 h-6 text-[#00AEEF]" /> Advanced Promo Code Builder
-                  </h3>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div><label className="block text-sm font-bold text-gray-300 mb-2">Promo Code (e.g. PAY2, SAVE10)</label><input type="text" required value={newPromo.code} onChange={(e) => setNewPromo({ ...newPromo, code: e.target.value.toUpperCase() })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white focus:border-[#00AEEF] tracking-widest font-mono" /></div>
-                    <div><label className="block text-sm font-bold text-gray-300 mb-2">Internal Description (Optional)</label><input type="text" value={newPromo.description} onChange={(e) => setNewPromo({ ...newPromo, description: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white focus:border-[#00AEEF]" /></div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-5 bg-[#161616] rounded-xl border border-[#2b2b2b]">
-                    <div>
-                      <label className="block text-sm font-bold text-gray-300 mb-2">Offer Type</label>
-                      <select value={newPromo.discount_type} onChange={(e) => setNewPromo({ ...newPromo, discount_type: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white text-sm focus:border-[#00AEEF]">
-                        <option value="percentage">Discount Percentage (%)</option>
-                        <option value="fixed">Fixed Amount ($)</option>
-                        <option value="b1g1_free">Buy 1 Get 1 FREE</option>
-                        <option value="bogo_50">Buy 1 Get 1 50% OFF</option>
-                        <option value="b2g1_free">Buy 2 Get 1 FREE</option>
-                        <option value="b1g1_fixed">Buy 1, Get 2nd for $X</option>
-                      </select>
-                    </div>
-                    {(newPromo.discount_type === 'percentage' || newPromo.discount_type === 'fixed') && (
-                      <div>
-                        <label className="block text-sm font-bold text-gray-300 mb-2 flex items-center gap-1"><Percent className="w-4 h-4 text-amber-400" /> Value</label>
-                        <input type="number" required min="0" step="0.01" value={newPromo.discount_value} onChange={(e) => setNewPromo({ ...newPromo, discount_value: Number(e.target.value) })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white focus:border-[#00AEEF]" />
-                      </div>
-                    )}
-                    {newPromo.discount_type === 'b1g1_fixed' && (
-                      <div className="md:col-span-2">
-                        <label className="block text-sm font-bold text-gray-300 mb-2">Price of the 2nd Item ($)</label>
-                        <input type="number" required min="0" step="0.01" value={newPromo.discount_value} onChange={(e) => setNewPromo({ ...newPromo, discount_value: Number(e.target.value) })} placeholder="e.g. 9.99" className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white focus:border-[#00AEEF]" />
-                        <p className="text-xs text-gray-500 mt-2">
-                          Customer pays full price for the 1st item and ${(Number(newPromo.discount_value) || 0).toFixed(2)} for the 2nd. In each pair the cheaper item gets the special price (e.g. $24.99 + $24.99 → $24.99 + ${(Number(newPromo.discount_value) || 0).toFixed(2)}).
-                        </p>
-                      </div>
-                    )}
-                    {newPromo.discount_type === 'percentage' && (
-                      <div>
-                        <label className="block text-sm font-bold text-gray-300 mb-2">Max Discount Amount ($)</label>
-                        <input type="number" min="0" value={newPromo.max_discount_amount} onChange={(e) => setNewPromo({ ...newPromo, max_discount_amount: e.target.value })} placeholder="Optional limit" className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white focus:border-[#00AEEF]" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-5 bg-[#161616] rounded-xl border border-[#2b2b2b]">
-                    <div>
-                      <label className="block text-sm font-bold text-gray-300 mb-2">Min Order Amount ($)</label>
-                      <input type="number" min="0" value={newPromo.min_order_amount} onChange={(e) => setNewPromo({ ...newPromo, min_order_amount: Number(e.target.value) })} placeholder="0" className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white text-sm focus:border-[#00AEEF]" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-bold text-gray-300 mb-2">Total Usage Limit</label>
-                      <input type="number" min="1" value={newPromo.usage_limit} onChange={(e) => setNewPromo({ ...newPromo, usage_limit: e.target.value })} placeholder="Unlimited if empty" className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white text-sm focus:border-[#00AEEF]" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-bold text-gray-300 mb-2">Start Date</label>
-                      <input type="datetime-local" value={newPromo.start_date} onChange={(e) => setNewPromo({ ...newPromo, start_date: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white text-xs focus:border-[#00AEEF] [color-scheme:dark]" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-bold text-gray-300 mb-2">Expiration Date</label>
-                      <input type="datetime-local" value={newPromo.expiration_date} onChange={(e) => setNewPromo({ ...newPromo, expiration_date: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl p-3 text-white text-xs focus:border-[#00AEEF] [color-scheme:dark]" />
-                    </div>
-                  </div>
-
-                  <div className="p-5 bg-[#161616] rounded-xl border border-[#2b2b2b]">
-                    <label className="block text-sm font-bold text-gray-300 mb-3">Target Categories (Leave empty for entire store)</label>
-                    <div className="flex flex-wrap gap-3">
-                      {STORE_CATEGORIES.map(cat => (
-                        <label key={cat} className={`cursor-pointer px-4 py-2 rounded-lg text-sm font-bold border transition flex items-center gap-2 ${newPromo.target_categories.includes(cat) ? 'bg-[#00AEEF]/20 border-[#00AEEF] text-[#00AEEF]' : 'bg-[#1a1a1a] border-[#333] text-gray-400 hover:border-gray-500'}`}>
-                          <input type="checkbox" className="hidden" checked={newPromo.target_categories.includes(cat)} onChange={() => toggleCategoryForPromo(cat)} />
-                          {newPromo.target_categories.includes(cat) && <CheckCircle2 className="w-4 h-4" />} {cat}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <button type="submit" className="w-full bg-[#00AEEF] hover:bg-blue-500 text-white font-extrabold py-4 rounded-xl transition shadow-lg text-lg">+ Launch Custom Promo</button>
-                </form>
-
-                <div className="bg-[#121212] rounded-2xl border border-[#1f1f1f] overflow-hidden">
-                  <div className="p-6 border-b border-[#222] flex flex-col md:flex-row justify-between items-center gap-4">
-                    <h3 className="font-bold text-lg">Active & Past Campaigns ({promos.length})</h3>
-                    <div className="relative w-full md:w-64">
-                      <input type="text" placeholder="Search codes..." value={promoSearchQuery} onChange={(e) => setPromoSearchQuery(e.target.value)} className="w-full bg-[#1a1a1a] border border-[#333] rounded-xl py-2 pl-9 pr-4 text-sm text-white focus:border-[#00AEEF] outline-none" />
-                      <Search className="w-4 h-4 text-gray-500 absolute left-3 top-2.5" />
-                    </div>
-                  </div>
-                  <div className="divide-y divide-[#1f1f1f]">
-                    {filteredPromos.length === 0 ? <div className="p-12 text-center text-gray-500">No campaigns found.</div> : filteredPromos.map((promo) => {
-                      const isExpired = promo.expiration_date && new Date(promo.expiration_date) < new Date();
-                      const isLimitReached = promo.usage_limit && promo.usage_count >= promo.usage_limit;
-                      return (
-                        <div key={promo.id} className={`p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 transition ${isExpired || isLimitReached ? 'opacity-60 bg-[#161616]' : 'hover:bg-[#161616]'}`}>
-                          <div>
-                            <div className="flex items-center gap-3 mb-2">
-                              <span className="font-mono text-xl font-black text-[#00AEEF] tracking-widest">{promo.code}</span>
-                              {getPromoTypeBadge(promo.discount_type, promo.discount_value)}
-                              {isExpired && <span className="text-[10px] bg-red-900/30 text-red-400 px-2 py-0.5 rounded border border-red-500/30">Expired</span>}
-                              {isLimitReached && <span className="text-[10px] bg-amber-900/30 text-amber-400 px-2 py-0.5 rounded border border-amber-500/30">Limit Reached</span>}
-                            </div>
-                            <p className="text-sm text-gray-400 mb-2">{promo.description || 'No description'}</p>
-                            <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-gray-500 font-medium">
-                              <span className="flex items-center gap-1"><ShoppingBag className="w-3.5 h-3.5" /> Min Order: ${promo.min_order_amount || 0}</span>
-                              <span className="flex items-center gap-1 text-purple-400"><RefreshCw className="w-3.5 h-3.5" /> Used: {promo.usage_count || 0} {promo.usage_limit ? `/ ${promo.usage_limit}` : 'times'}</span>
-                              {promo.expiration_date && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> Expires: {new Date(promo.expiration_date).toLocaleDateString()}</span>}
-                            </div>
-                            <div className="mt-3 flex flex-wrap gap-1.5">
-                              {promo.target_categories && promo.target_categories.length > 0 ? promo.target_categories.map((c: string) => <span key={c} className="text-[10px] bg-[#1a1a1a] border border-[#333] px-2 py-1 rounded text-gray-400">{c}</span>) : <span className="text-[10px] bg-green-900/20 border border-green-500/30 px-2 py-1 rounded text-green-400">Entire Store</span>}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className={`text-[10px] font-extrabold uppercase px-3 py-1.5 rounded-full border ${promo.is_active ? 'bg-green-950/40 text-green-400 border-green-500/30' : 'bg-red-950/40 text-red-400 border-red-500/30'}`}>{promo.is_active ? 'Active' : 'Disabled'}</span>
-                            <button onClick={() => togglePromoStatus(promo.id, promo.is_active)} className={`p-2.5 rounded-xl transition ${promo.is_active ? 'bg-[#1a1a1a] hover:bg-yellow-600 text-gray-300 border border-[#333]' : 'bg-[#1a1a1a] hover:bg-green-600 text-gray-300 border border-[#333]'}`} title="Toggle Status">{promo.is_active ? <PowerOff className="w-4 h-4" /> : <Power className="w-4 h-4" />}</button>
-                            <button onClick={() => setEditingPromo(promo)} className="p-2.5 bg-[#1a1a1a] border border-[#333] hover:bg-[#00AEEF] hover:text-white text-gray-300 rounded-xl transition" title="Edit Offer"><Edit3 className="w-4 h-4" /></button>
-                            <button onClick={() => handleDeletePromo(promo.id)} className="p-2.5 bg-[#1a1a1a] border border-[#333] hover:bg-red-600 hover:text-white text-gray-300 rounded-xl transition" title="Delete"><Trash2 className="w-4 h-4" /></button>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
+            {activeTab === 'promotions' && <PromotionsManager />}
 
             {/* 7. تبويب الـ Popup Builder */}
             {activeTab === 'popup' && (
@@ -1114,44 +922,6 @@ export default function AdminDashboard() {
               </div>
             )}
           </>
-        )}
-
-        {/* --- 🆕 نافذة تعديل الأكواد الترويجية (Edit Promo Modal) 🆕 --- */}
-        {editingPromo && (
-          <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[60] p-4">
-            <div className="bg-[#121212] border border-[#222] rounded-2xl p-6 max-w-2xl w-full space-y-4 relative shadow-2xl overflow-y-auto max-h-[90vh]">
-              <button onClick={() => setEditingPromo(null)} className="absolute top-4 right-4 text-gray-400 hover:text-white"><X className="w-5 h-5" /></button>
-              <h3 className="font-extrabold text-xl border-b border-[#222] pb-3 flex items-center gap-2"><Edit3 className="w-5 h-5 text-[#00AEEF]" /> Edit Promo: {editingPromo.code}</h3>
-              <form onSubmit={handleSaveEditPromo} className="space-y-4 pt-2">
-                <div className="grid grid-cols-2 gap-4">
-                  <div><label className="block text-xs text-gray-400 mb-1">Code</label><input type="text" value={editingPromo.code} onChange={(e) => setEditingPromo({ ...editingPromo, code: e.target.value.toUpperCase() })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF] font-mono" /></div>
-                  <div><label className="block text-xs text-gray-400 mb-1">Description</label><input type="text" value={editingPromo.description || ''} onChange={(e) => setEditingPromo({ ...editingPromo, description: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF]" /></div>
-                </div>
-                <div className="grid grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs text-gray-400 mb-1">Offer Type</label>
-                    <select value={editingPromo.discount_type} onChange={(e) => setEditingPromo({ ...editingPromo, discount_type: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF]">
-                      <option value="percentage">Percentage (%)</option><option value="fixed">Fixed (\$)</option><option value="b1g1_free">Buy 1 Get 1 FREE</option><option value="bogo_50">Buy 1 Get 1 50%</option><option value="b2g1_free">Buy 2 Get 1 FREE</option><option value="b1g1_fixed">Buy 1, Get 2nd for $X</option>
-                    </select>
-                  </div>
-                  <div><label className="block text-xs text-gray-400 mb-1">{editingPromo.discount_type === 'b1g1_fixed' ? 'Price of 2nd Item ($)' : 'Value'}</label><input type="number" min="0" step="0.01" value={editingPromo.discount_value} onChange={(e) => setEditingPromo({ ...editingPromo, discount_value: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF]" /></div>
-                  <div><label className="block text-xs text-gray-400 mb-1">Max Discount (\$)</label><input type="number" min="0" value={editingPromo.max_discount_amount || ''} onChange={(e) => setEditingPromo({ ...editingPromo, max_discount_amount: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF]" /></div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div><label className="block text-xs text-gray-400 mb-1">Min Order Amount (\$)</label><input type="number" min="0" value={editingPromo.min_order_amount || 0} onChange={(e) => setEditingPromo({ ...editingPromo, min_order_amount: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF]" /></div>
-                  <div><label className="block text-xs text-gray-400 mb-1">Usage Limit</label><input type="number" min="1" value={editingPromo.usage_limit || ''} onChange={(e) => setEditingPromo({ ...editingPromo, usage_limit: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-sm focus:border-[#00AEEF]" /></div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div><label className="block text-xs text-gray-400 mb-1">Start Date</label><input type="datetime-local" value={editingPromo.start_date ? new Date(editingPromo.start_date).toISOString().slice(0, 16) : ''} onChange={(e) => setEditingPromo({ ...editingPromo, start_date: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-xs focus:border-[#00AEEF] [color-scheme:dark]" /></div>
-                  <div><label className="block text-xs text-gray-400 mb-1">Expiration Date</label><input type="datetime-local" value={editingPromo.expiration_date ? new Date(editingPromo.expiration_date).toISOString().slice(0, 16) : ''} onChange={(e) => setEditingPromo({ ...editingPromo, expiration_date: e.target.value })} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-3 text-white text-xs focus:border-[#00AEEF] [color-scheme:dark]" /></div>
-                </div>
-                <div className="flex gap-3 pt-4 border-t border-[#222]">
-                  <button type="button" onClick={() => setEditingPromo(null)} className="flex-1 bg-[#1a1a1a] text-gray-300 py-3 rounded-xl border border-[#333]">Cancel</button>
-                  <button type="submit" className="flex-1 bg-[#00AEEF] text-white py-3 rounded-xl font-extrabold">Save Promo Code</button>
-                </div>
-              </form>
-            </div>
-          </div>
         )}
 
         {/* --- نوافذ منبثقة للمنتجات --- */}

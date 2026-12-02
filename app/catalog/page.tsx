@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from 'react';
 import { supabase } from '@/lib/supabase';
 import ProductCard from '@/components/ProductCard';
+import { useStoreOffers } from '@/lib/usePublicPromotions';
 import { useSearchParams } from 'next/navigation';
 
 function CatalogContent() {
@@ -12,6 +13,7 @@ function CatalogContent() {
   const urlSearch = searchParams.get('search');
 
   const [products, setProducts] = useState<any[]>([]);
+  const storeOffers = useStoreOffers();
   const [loading, setLoading] = useState(true);
   const [selectedTab, setSelectedTab] = useState<string>('All');
 
@@ -246,6 +248,7 @@ function CatalogContent() {
                   imageUrl={imgUrl}
                   loyaltyPoints={Number(product.loyalty_points_earned) || 20}
                   inStock={product.in_stock !== false}
+                  offer={storeOffers?.offersFor(product)[0]?.badge}
                 />
               );
             })}

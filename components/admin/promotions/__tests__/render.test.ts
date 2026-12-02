@@ -11,7 +11,7 @@ import ConditionsEditor from '../ConditionsEditor';
 import PromotionBuilder from '../PromotionBuilder';
 import TestPanel from '../TestPanel';
 import { CatalogProvider, buildCatalog } from '../catalog-context';
-import type { ConditionDraft } from '@/lib/promotions';
+import type { LeafConditionDraft } from '@/lib/promotions';
 
 const catalog = buildCatalog(
   [
@@ -26,7 +26,7 @@ const catalog = buildCatalog(
   [{ id: 'l1', name: 'La Liga' }],
 );
 
-const wrap = (child: ReturnType<typeof h>) => renderToString(h(CatalogProvider, { catalog }, child));
+const wrap = (child: ReturnType<typeof h>) => renderToString(h(CatalogProvider, { catalog, children: child }));
 const noop = () => {};
 
 describe('builder renders', () => {
@@ -48,7 +48,7 @@ describe('builder renders', () => {
   });
 
   it('every condition type has a form, including an any-of group', () => {
-    const leaves: ConditionDraft[] = [
+    const leaves: LeafConditionDraft[] = [
       { type: 'cart_subtotal', min: 50, filter: { categories: ['Kits'] } },
       { type: 'cart_quantity', min: 2 },
       { type: 'contains', filter: { tags: ['socks'] } },

@@ -341,15 +341,14 @@ function AdminDashboard() {
     e.preventDefault();
     if (!waOrder.variant_id) return alert('⚠️ Please select a product/size.');
 
-    const selectedVar = variants.find(v => v.id.toString() === waOrder.variant_id);
-    const unitPrice = selectedVar?.products?.price || 0;
-    const totalAmount = unitPrice * waOrder.qty;
-
-    const { data: orderId, error } = await supabase.rpc('process_checkout', {
-      p_first_name: waOrder.first_name, p_last_name: waOrder.last_name, p_phone: waOrder.phone, p_address: waOrder.address,
-      p_notes: 'Manual WhatsApp Order', p_source: 'WhatsApp', p_promo: null, p_total: totalAmount, p_points_earned: 0,
-      p_items: [{ variant_id: Number(waOrder.variant_id), qty: Number(waOrder.qty), price: unitPrice }]
+    const { data: { session } } = await supabase.auth.getSession();
+    const res = await fetch('/api/admin/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
+      body: JSON.stringify({ ...waOrder, variant_id: Number(waOrder.variant_id), qty: Number(waOrder.qty) }),
     });
+    const created = await res.json().catch(() => ({}));
+    const error = res.ok ? null : { message: String(created.error || `Request failed (${res.status})`) };
 
     if (error) {
       if (error.message.includes('Out of stock')) alert("⚠️ This size does not have enough stock!");

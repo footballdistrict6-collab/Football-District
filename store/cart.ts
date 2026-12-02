@@ -11,6 +11,8 @@ export interface CartItem {
   category?: string;
   loyalty_points_earned?: number;
   variant_id?: any;
+  /** Free gift added by a promotion (priced at $0 by the server while the promotion applies). */
+  is_gift?: boolean;
 }
 
 interface CartState {
@@ -22,6 +24,9 @@ interface CartState {
   updateQuantity: (id: string, quantity: number) => void;
   // تحديث الأسعار بالأسعار الحالية من الخادم (عند تغيّر السعر) — { [cartLineId]: unitPrice }
   setItemPrices: (prices: Record<string, number>) => void;
+  /** Promo code the shopper entered (validated by /api/cart/price). */
+  promoCode: string | null;
+  setPromoCode: (code: string | null) => void;
 }
 
 export const useCartStore = create<CartState>()(
@@ -50,7 +55,10 @@ export const useCartStore = create<CartState>()(
       })),
 
       // دالة تفريغ السلة
-      clearCart: () => set({ items: [] }),
+      clearCart: () => set({ items: [], promoCode: null }),
+
+      promoCode: null,
+      setPromoCode: (code) => set({ promoCode: code ? code.trim().toUpperCase() : null }),
 
       // دالة تحديث الكمية (التي كانت تسبب الخطأ)
       updateQuantity: (id, quantity) => set((state) => ({
